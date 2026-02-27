@@ -4,10 +4,10 @@ module.exports = {
   theme: {
     extend: {
       colors: {
-        bgDark: '#050816',
-        cardDark: '#0f172a',
-        accentGreen: '#22c55e',
-        accentRed: '#ef4444',
+        bgDark: '#050816',      // deep dark background
+        cardDark: '#0f172a',    // dark cards
+        accentGreen: '#22c55e', // SAFE
+        accentRed: '#ef4444',  // blue accents
       },
       animation: {
         'pulse-slow': 'pulse 2s ease-in-out infinite',

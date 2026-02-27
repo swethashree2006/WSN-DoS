@@ -4,6 +4,8 @@ import { MdSecurity, MdDownload } from 'react-icons/md';
 import LiveStatusCard from './components/LiveStatusCard.jsx';
 import AlertBanner from './components/AlertBanner.jsx';
 import LogsTable from './components/LogsTable.jsx';
+import AttackTrends from './components/AttackTrends.jsx';
+import PacketFlow from './components/PacketFlow.jsx';
 
 // Adjust base URL if backend is hosted elsewhere
 const API_BASE_URL = 'http://localhost:5000';
@@ -13,17 +15,22 @@ const App = () => {
   const [logs, setLogs] = useState([]);
   const [loading, setLoading] = useState(false);
   const [backendHealthy, setBackendHealthy] = useState(true);
+  const [isRunning, setIsRunning] = useState(false);
+  const [lastAlertTimestamp, setLastAlertTimestamp] = useState(null);
 
   // Fetch latest prediction + logs
-  const fetchData = async () => {
+  // runPredict controls whether a new packet is predicted this tick.
+  const fetchData = async (runPredict = false) => {
     try {
       setLoading(true);
 
-      // Trigger a new prediction (live streaming simulation)
-      const predictRes = await axios.get(`${API_BASE_URL}/predict-live`);
-      setLatest(predictRes.data);
+      // When requested, trigger a new prediction (live streaming tick)
+      if (runPredict) {
+        const predictRes = await axios.get(`${API_BASE_URL}/predict-live`);
+        setLatest(predictRes.data);
+      }
 
-      // Fetch logs
+      // Always refresh logs so UI stays in sync
       const logsRes = await axios.get(`${API_BASE_URL}/logs`);
       setLogs(logsRes.data.logs || []);
       setBackendHealthy(true);
@@ -35,15 +42,40 @@ const App = () => {
     }
   };
 
+  const startSimulation = () => {
+    if (!isRunning) {
+      setIsRunning(true);
+    }
+  };
+
+  const stopSimulation = () => {
+    if (isRunning) {
+      setIsRunning(false);
+    }
+  };
+
   useEffect(() => {
-    // Initial load
-    fetchData();
+    let intervalId;
 
-    // Auto-refresh every 2 seconds
-    const intervalId = setInterval(fetchData, 2000);
+    const tick = () => {
+      // When running, predict + refresh logs.
+      // When stopped, only refresh logs (no new packets).
+      fetchData(isRunning);
+    };
 
-    return () => clearInterval(intervalId);
-  }, []);
+    // Always run once when state changes so UI updates immediately
+    tick();
+
+    if (isRunning) {
+      intervalId = setInterval(tick, 2000);
+    }
+
+    return () => {
+      if (intervalId) {
+        clearInterval(intervalId);
+      }
+    };
+  }, [isRunning]);
 
   const handleDownloadLogs = () => {
     // Simple way: open the download URL in a new tab
@@ -53,6 +85,37 @@ const App = () => {
   const status = latest?.status ?? 'SAFE';
   const alert = latest?.alert ?? false;
   const timestamp = latest?.timestamp ?? '';
+
+  const startButtonLabel = isRunning ? 'Running' : logs.length > 0 ? 'Resume' : 'Start';
+
+  // Browser push-style notifications for new attacks (works even when tab is in background,
+  // as long as browser is open and permission is granted)
+  useEffect(() => {
+    if (!alert || !timestamp) return;
+    if (!('Notification' in window)) return;
+    if (timestamp === lastAlertTimestamp) return;
+
+    const showNotification = () => {
+      if (Notification.permission === 'granted') {
+        new Notification('DoS Attack Detected', {
+          body: `A packet was classified as DoS at ${timestamp}`,
+          tag: 'dos-attack',
+          renotify: true,
+        });
+        setLastAlertTimestamp(timestamp);
+      }
+    };
+
+    if (Notification.permission === 'default') {
+      Notification.requestPermission().then((perm) => {
+        if (perm === 'granted') {
+          showNotification();
+        }
+      });
+    } else if (Notification.permission === 'granted') {
+      showNotification();
+    }
+  }, [alert, timestamp, lastAlertTimestamp]);
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950 text-slate-100">
@@ -72,7 +135,31 @@ const App = () => {
               </p>
             </div>
           </div>
-          <div className="flex flex-col items-end gap-1">
+          <div className="flex flex-col items-end gap-2">
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={startSimulation}
+                className={`px-3 py-1 rounded-md text-[11px] font-medium border transition-colors ${
+                  isRunning
+                    ? 'bg-emerald-700/60 text-emerald-100 border-emerald-500/60 cursor-default'
+                    : 'bg-slate-900/80 text-emerald-300 border-emerald-500/60 hover:bg-emerald-900/60'
+                }`}
+              >
+                {startButtonLabel}
+              </button>
+              <button
+                type="button"
+                onClick={stopSimulation}
+                className={`px-3 py-1 rounded-md text-[11px] font-medium border transition-colors ${
+                  !isRunning
+                    ? 'bg-red-800/70 text-red-100 border-red-500/70 cursor-default'
+                    : 'bg-slate-900/80 text-red-300 border-red-500/60 hover:bg-red-900/60'
+                }`}
+              >
+                Stop
+              </button>
+            </div>
             <span
               className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium border ${
                 backendHealthy
@@ -109,6 +196,8 @@ const App = () => {
             </div>
           </div>
 
+          {/* <PacketFlow status={status} /> */}
+          <AttackTrends logs={logs} />
           <LogsTable logs={logs} loading={loading} />
         </main>
 

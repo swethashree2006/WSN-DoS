@@ -5,83 +5,102 @@ import os
 import matplotlib.pyplot as plt
 from sklearn.model_selection import cross_validate, StratifiedKFold, train_test_split
 from sklearn.tree import DecisionTreeClassifier
-from sklearn.metrics import confusion_matrix, ConfusionMatrixDisplay
-from sklearn.metrics import accuracy_score, classification_report
+from sklearn.metrics import (
+    confusion_matrix, ConfusionMatrixDisplay, 
+    accuracy_score, precision_score, recall_score, f1_score
+)
 
+# Ensure models directory exists
 if not os.path.exists('models'):
     os.makedirs('models')
 
-# 1. Load the TRAINING Data 
+# 1. Load the TRAINING Data
 print("Loading training data...")
 try:
     df = pd.read_csv('data/train_data.csv')
 except FileNotFoundError:
-    print("Error: 'data/train_data.csv' not found. Please run Step 1 first.")
+    print("Error: 'data/train_data.csv' not found.")
     exit()
 
-# Separate Features and Target
-target_col = 'Attack type'
-X = df.drop(target_col, axis=1)
-y = df[target_col]
+X = df.drop('Attack type', axis=1)
+y = df['Attack type']
 
-# Proposed Model
+# 2. Initialize Decision Tree
 dt_model = DecisionTreeClassifier(criterion='gini', random_state=42)
 
-# 10-Fold Cross-Validation
+# 3. Scientific Validation (10-Fold CV)
 print("\n--- Starting 10-Fold Cross-Validation (Decision Tree) ---")
 cv = StratifiedKFold(n_splits=10, shuffle=True, random_state=42)
-scoring = ['accuracy', 'precision_weighted', 'recall_weighted', 'f1_weighted']
-
 start_time = time.time()
-scores = cross_validate(dt_model, X, y, cv=cv, scoring=scoring)
+cv_results = cross_validate(dt_model, X, y, cv=cv, scoring='accuracy')
 end_time = time.time()
 
-print(f"\nResults for Decision Tree:")
-print(f"Accuracy:  {scores['test_accuracy'].mean() * 100:.2f}%")
-print(f"Processing Time: {end_time - start_time:.4f} seconds")
+print(f"CV Mean Accuracy: {cv_results['test_score'].mean() * 100:.2f}%")
+print(f"CV Processing Time: {end_time - start_time:.4f} seconds")
 
-# 4. Confusion Matrix
-print("\nGenerating Confusion Matrix...")
-X_train_internal, X_test_internal, y_train_internal, y_test_internal = train_test_split(X, y, test_size=0.2, random_state=42, stratify=y)
+# 4. Generate Metrics & Visualizations (Hold-out Split)
 
-dt_model.fit(X_train_internal, y_train_internal)
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y, test_size=0.2, random_state=42, stratify=y
+)
 
-y_pred = dt_model.predict(X_test_internal)
+dt_model.fit(X_train, y_train)
+p_start = time.time()
+y_pred = dt_model.predict(X_test)
+p_end = time.time()
 
-cm = confusion_matrix(y_test_internal, y_pred, labels=dt_model.classes_)
+print(f"Prediction Time: {p_end - p_start:.4f} seconds")
+print(f"Average time per sample: {(p_end - p_start)/len(X_test):.6f} seconds")
+
+print("\nGenerating Visualizations and Metrics...")
+
+# Calculate metrics for the hold-out set
+metrics = {
+    "Accuracy": accuracy_score(y_test, y_pred),
+    "Precision": precision_score(y_test, y_pred, average='weighted'),
+    "Recall": recall_score(y_test, y_pred, average='weighted'),
+    "F1-Score": f1_score(y_test, y_pred, average='weighted')
+}
+metrics_df = pd.DataFrame(list(metrics.items()), columns=['Metric', 'Score'])
+
+# --- Visualizations ---
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(16, 6))
+
+# Plot 1: Confusion Matrix
+cm = confusion_matrix(y_test, y_pred, labels=dt_model.classes_)
 disp = ConfusionMatrixDisplay(confusion_matrix=cm, display_labels=dt_model.classes_)
+disp.plot(ax=ax1, cmap=plt.cm.Oranges, xticks_rotation=45) # Orange for DT
+ax1.set_title("Confusion Matrix: Decision Tree")
 
-# Show the Plot 
-plt.figure(figsize=(10, 8))
-disp.plot(cmap=plt.cm.Blues, xticks_rotation=45)
-plt.title("Confusion Matrix: Decision Tree (Internal Validation)")
+# Plot 2: Performance Bar Chart
+ax2.bar(metrics_df["Metric"], metrics_df["Score"], color=['#ff7f0e', '#d62728', '#8c564b', '#e377c2'])
+ax2.set_ylim(0, 1.1)
+ax2.set_title("Performance Metrics: Decision Tree")
+ax2.set_ylabel("Score")
+
+# Add text labels on bars
+for i, v in enumerate(metrics_df["Score"]):
+    ax2.text(i, v + 0.02, f"{v:.4f}", ha='center', fontweight='bold')
+
 plt.tight_layout()
 plt.show()
 
-"""
-print("\nClassification Report (Internal Validation):\n")
-print(classification_report(
-    y_test_internal,
-    y_pred,
-    target_names=dt_model.classes_,
-    digits=4
-))
-"""
+# 5. Final Output and Save
+print("\nFinal Model Performance (Hold-out Set):")
+print(metrics_df.to_string(index=False))
 
-# 5. Train Final Model
-print("\nTraining Final Model on full training set...")
+print("\nTraining Final Model on full dataset...")
 dt_model.fit(X, y)
+model_path = 'models/dt_model.pkl'
+joblib.dump(dt_model, model_path)
 
-model_path = 'models/dtmodel.pkl'
-joblib.dump(dt_model, 'models/dtmodel.pkl')
-
-file_size_bytes = os.path.getsize(model_path)
-file_size_kb = file_size_bytes / 1024
+# Complexity Stats
 n_nodes = dt_model.tree_.node_count
 depth = dt_model.tree_.max_depth
+file_size_kb = os.path.getsize(model_path) / 1024
 
-print(f"3. Tree Complexity: {n_nodes} Nodes")
-print(f"4. Tree Depth:      {depth} Layers")
-print(f"5. RAM/Disk Usage:  {file_size_kb:.2f} KB")
-
-print(f"\nModel saved successfully to '{model_path}'")
+print(f"\nModel Details:")
+print(f"- Tree Complexity: {n_nodes} Nodes")
+print(f"- Tree Depth:      {depth} Layers")
+print(f"- Disk Usage:      {file_size_kb:.2f} KB")
+print(f"Saved: '{model_path}'")

@@ -1,6 +1,6 @@
 import os
-from datetime import datetime
-from io import StringIO
+from datetime import datetime, timezone
+from io import StringIO, BytesIO
 from typing import List, Dict, Any
 
 import joblib
@@ -107,12 +107,14 @@ def make_prediction_row(app: Flask) -> Dict[str, Any]:
         raise RuntimeError(f"Model prediction failed: {exc}") from exc
 
     if prediction == "Normal":
-      status = "SAFE"
-      alert = False
+        status = "SAFE"
+        alert = False
     else:
-      status = "ATTACK"
-      alert = True
-    timestamp = datetime.utcnow().isoformat() + "Z"
+        status = "ATTACK"
+        alert = True
+
+    # Use timezone-aware UTC datetime to avoid deprecation warning
+    timestamp = datetime.now(timezone.utc).isoformat()
 
     actual_label = row.get("label") or row.get("Attack type")  # match your CSV
     print(f"[Row {current_index}] Predicted: {prediction} | Actual: {actual_label}")
@@ -140,16 +142,24 @@ def make_prediction_row(app: Flask) -> Dict[str, Any]:
     }
 
 
-def logs_to_csv(logs: List[Dict[str, Any]]) -> StringIO:
+def logs_to_csv(logs: List[Dict[str, Any]]) -> BytesIO:
+    """
+    Convert logs to a CSV stored in a binary buffer (BytesIO) so it can be
+    safely returned by Flask's send_file.
+    """
     if not logs:
         df = pd.DataFrame(columns=["timestamp", "prediction", "status"])
     else:
         df = pd.DataFrame(logs)
 
-    buffer = StringIO()
-    df.to_csv(buffer, index=False)
-    buffer.seek(0)
-    return buffer
+    # First write to a text buffer, then encode as bytes
+    text_buffer = StringIO()
+    df.to_csv(text_buffer, index=False)
+    csv_bytes = text_buffer.getvalue().encode("utf-8")
+
+    byte_buffer = BytesIO(csv_bytes)
+    byte_buffer.seek(0)
+    return byte_buffer
 
 
 # -----------------------------------------------------------------------------

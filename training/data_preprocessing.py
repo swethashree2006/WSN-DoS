@@ -15,7 +15,7 @@ if not os.path.exists('models'):
 # 1. Load Original Data
 print("Loading original dataset...")
 try:
-    df = pd.read_csv('data/WSN-DS.csv')
+    df = pd.read_csv('../data/WSN-DS.csv')
     df.columns = df.columns.str.strip()
 except FileNotFoundError:
     df = pd.read_csv('WSN-DS.csv')
@@ -62,3 +62,16 @@ unseen_df.to_csv('data/unseen_simulation_data.csv', index=False)
 print(f"\nSuccess! Files Generated:")
 print(f"1. Training Data (80%): 'data/train_data.csv' <-- Use this for DT, RF, KNN")
 print(f"2. Simulation Data (20%): 'data/unseen_simulation_data.csv' <-- Use this for Dashboard")
+
+
+import matplotlib.pyplot as plt
+
+top_features_df = feature_scores.head(16)
+
+plt.figure(figsize=(10,6))
+plt.barh(top_features_df['Feature'], top_features_df['Weight'])
+plt.gca().invert_yaxis()
+plt.xlabel("Gini Importance Score")
+plt.title("Top 16 Features based on Gini Importance")
+plt.tight_layout()
+plt.show()

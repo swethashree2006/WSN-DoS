@@ -25,3 +25,58 @@ body {
     background-color: rgba(127, 29, 29, 1);
   }
 }
+
+/* Packet flow animation */
+.packet-dot {
+  animation-duration: 2s;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+
+.packet-dot-safe {
+  animation-name: packetFlowSafe;
+}
+
+.packet-dot-attack {
+  animation-name: packetFlowAttack;
+}
+
+@keyframes packetFlowSafe {
+  0% {
+    left: 0%;
+    opacity: 0;
+  }
+  10% {
+    opacity: 1;
+  }
+  90% {
+    left: 100%;
+    opacity: 1;
+  }
+  100% {
+    left: 100%;
+    opacity: 0;
+  }
+}
+
+@keyframes packetFlowAttack {
+  0% {
+    left: 0%;
+    opacity: 0;
+    box-shadow: 0 0 4px rgba(248, 113, 113, 0.7);
+  }
+  10% {
+    opacity: 1;
+  }
+  50% {
+    box-shadow: 0 0 18px rgba(248, 113, 113, 1);
+  }
+  90% {
+    left: 100%;
+    opacity: 1;
+  }
+  100% {
+    left: 100%;
+    opacity: 0;
+  }
+}
